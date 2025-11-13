@@ -1,54 +1,71 @@
-const express = require("express");
-const axios = require("axios");
-const cors = require("cors");
+const express = require('express');
+const axios = require('axios');
+const cors = require('cors');
 
 const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middleware
 app.use(cors());
 app.use(express.json());
 
-// TikTok + Facebook video downloader endpoint
-app.get("/download", async (req, res) => {
-  const videoUrl = req.query.url;
+// Health check
+app.get('/health', (req, res) => {
+  res.send('Backend is running!');
+});
 
-  if (!videoUrl) {
-    return res.json({ error: "No URL provided." });
-  }
-
+// /download endpoint
+app.post('/download', async (req, res) => {
   try {
-    // TikTok video
-    if (videoUrl.includes("tiktok.com")) {
-      const apiUrl = `https://api.tikmate.app/api/lookup?url=${encodeURIComponent(videoUrl)}`;
-      const response = await axios.get(apiUrl);
-      if (response.data && response.data.video_url) {
-        return res.json({ video_url: response.data.video_url });
-      } else {
-        return res.json({ error: "Could not fetch TikTok video link." });
+    const { url } = req.body;
+    if (!url) return res.json({ success: false, error: "No URL provided" });
+
+    // TikTok
+    if (url.includes('tiktok.com')) {
+      try {
+        const apiRes = await axios.get(`https://api.tikmate.app/api/lookup?url=${encodeURIComponent(url)}`);
+        if (apiRes.data && apiRes.data.video_url) {
+          return res.json({
+            success: true,
+            video_url: apiRes.data.video_url,
+            title: apiRes.data.title || 'TikTok Video'
+          });
+        } else {
+          return res.json({ success: false, error: "Could not fetch TikTok video link" });
+        }
+      } catch {
+        return res.json({ success: false, error: "TikTok fetch failed" });
       }
     }
 
-    // Facebook video
-    else if (videoUrl.includes("facebook.com") || videoUrl.includes("fb.watch")) {
-      const apiUrl = `https://api.savevideo.me/api?url=${encodeURIComponent(videoUrl)}`;
-      const response = await axios.get(apiUrl);
-      if (response.data && response.data.result && response.data.result[0] && response.data.result[0].url) {
-        return res.json({ video_url: response.data.result[0].url });
-      } else {
-        return res.json({ error: "Could not fetch Facebook video link." });
+    // Facebook
+    else if (url.includes('facebook.com') || url.includes('fb.watch')) {
+      try {
+        const apiRes = await axios.get(`https://api.savevideo.me/api?url=${encodeURIComponent(url)}`);
+        if (apiRes.data && apiRes.data.result && apiRes.data.result[0] && apiRes.data.result[0].url) {
+          return res.json({
+            success: true,
+            video_url: apiRes.data.result[0].url,
+            title: 'Facebook Video'
+          });
+        } else {
+          return res.json({ success: false, error: "Could not fetch Facebook video link" });
+        }
+      } catch {
+        return res.json({ success: false, error: "Facebook fetch failed" });
       }
     }
 
-    // Invalid link
     else {
-      return res.json({ error: "Invalid URL. Please use TikTok or Facebook link." });
+      return res.json({ success: false, error: "Unsupported platform. Only TikTok and Facebook supported." });
     }
   } catch (err) {
-    console.error(err.message);
-    return res.json({ error: "Error fetching video. Try again later." });
+    console.error(err);
+    res.json({ success: false, error: "Server error" });
   }
 });
 
 // Start server
-const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
